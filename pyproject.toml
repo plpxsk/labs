@@ -15,10 +15,10 @@ dependencies = [
     "scipy",
     "numpy",
     "joblib",
+    "modal",
 ]
 
 [project.optional-dependencies]
-remote = ["modal"]
 muse = ["openai>=2,<3", "python-dotenv>=1,<2"]
 transformer = ["torch"]
 tabular = ["xgboost"]
