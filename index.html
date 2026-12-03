@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predicting 2-year mortality in multiple myeloma from routine labs</title>
+<style>
+  :root {
+    --text: #1d1d1f; --muted: #5f6368; --line: #e3e3e6; --soft: #f6f7f9;
+    --accent: #2457a6; --good: #1e7b4a; --warn: #9a5b00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--text); background: #fff;
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  main { max-width: 820px; margin: 0 auto; padding: 48px 24px 96px; }
+  header { margin-bottom: 32px; }
+  .byline { margin: 12px 0 0; font-size: .95rem; }
+  .byline a { color: var(--accent); }
+  h1 { font-size: 2rem; line-height: 1.25; margin: 0 0 8px; }
+  .subtitle { color: var(--muted); margin: 0; }
+  nav { margin: 24px 0 8px; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: .95rem; }
+  nav a { color: var(--accent); text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  h2 { font-size: 1.45rem; margin: 56px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.1rem; margin: 32px 0 8px; }
+  p { margin: 0 0 12px; }
+  ol.questions { padding-left: 1.4em; }
+  ol.questions li { margin-bottom: 8px; }
+  ul { padding-left: 1.3em; }
+  li { margin-bottom: 6px; }
+  .draft {
+    background: #fff7e6; border: 1px solid #f1d39b; border-radius: 8px;
+    padding: 12px 16px; font-size: .95rem; margin-bottom: 24px;
+  }
+  .bottom-line {
+    background: var(--soft); border-left: 4px solid var(--accent); border-radius: 4px;
+    padding: 16px 20px; margin: 12px 0 20px;
+  }
+  .bottom-line ul { margin: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 8px; font-size: .92rem; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; background: var(--soft); }
+  th[rowspan] { vertical-align: bottom; }
+  th.group { text-align: center; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.whatwhy td:first-child { width: 42%; font-weight: 500; }
+  .best { font-weight: 700; }
+  .low { color: var(--warn); }
+  .caption, .note { color: var(--muted); font-size: .88rem; }
+  figure { margin: 20px 0 24px; }
+  figure img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+  figcaption { color: var(--muted); font-size: .88rem; margin-top: 6px; }
+  .tag { display: inline-block; font-size: .78rem; padding: 1px 7px; border-radius: 10px; background: var(--soft); border: 1px solid var(--line); color: var(--muted); }
+  footer { margin-top: 64px; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Predicting 2-year mortality in multiple myeloma from routine labs</h1>
+  <p class="subtitle">Showcase of classical machine learning and transformers on the open multiple myeloma MMRF CoMMpass data</p>
+  <p class="byline">By <a href="https://github.com/plpxsk">Paul Paczuski</a> · Code: <a href="https://github.com/plpxsk/labs">github.com/plpxsk/labs</a></p>
+  <nav>
+    <a href="#questions">Scientific questions</a>
+    <a href="#summary">Summary</a>
+    <a href="#data">Data</a>
+    <a href="#methods">Methods</a>
+    <a href="#results">Results</a>
+    <a href="#llm">Predict with LLM</a>
+    <a href="#limitations">Limitations</a>
+    <a href="#next">What I'd do next</a>
+    <a href="#appendix">Appendix</a>
+  </nav>
+</header>
+
+<!-- ============================================================ -->
+<h2 id="questions">Scientific questions</h2>
+
+<ol class="questions">
+  <li>Do routine and myeloma labs predict death within two years better than age, sex and performance status alone?</li>
+  <li>How do classical models and transformers compare in discrimination and calibration on the same patients?</li>
+  <li>Does following labs over time improve prediction compared with baseline labs alone?</li>
+  <li>Which labs drive the predictions, and do different models agree?</li>
+</ol>
+
+<h3>Labs for Foundation Models</h3>
+
+<p>Routine labs are among the most common, structured and repeated measurements in medicine, which makes them <strong>a natural building block for healthcare foundation models</strong>.</p>
+
+<p>Labs are blood tests ordered during clinic care. They include blood counts, electrolytes, and kidney, liver and inflammation markers, as well as tests ordered when indicated, such as clotting and thyroid markers and disease-specific markers like myeloma proteins.</p>
+
+<p><strong>Why labs?</strong></p>
+
+<ul>
+  <li><strong>Broad health signal.</strong> They measure many organs at once, not only the disease being treated.</li>
+  <li><strong>Structured.</strong> Each result is usually a number with a unit and a date, so it is easier to use than free text. It still needs harmonizing across sites and assays.</li>
+  <li><strong>Longitudinal.</strong> They are repeated at many visits, so they show how a patient changes over time.</li>
+  <li><strong>Common and affordable.</strong> They are collected routinely in care and clinical trials, at low cost, so data are plentiful. Which tests are ordered, and when, depends on the patient's condition, so gaps are not random.</li>
+  <li><strong>Important biomarkers.</strong> Many already guide diagnosis, staging and treatment.</li>
+  <li><strong>Underused.</strong> They are less often used as a full, time-ordered record in prediction models.</li>
+</ul>
+
+<p>Together, these make labs a rich and underused resource for building foundation models.</p>
+
+<!-- ============================================================ -->
+<h2 id="summary">Summary</h2>
+
+<p>We predicted death within two years at four time points after first treatment, using six models on 995 patients. Cross-validated development results on 797 patients are primary; a 198-patient holdout confirms them.</p>
+
+<div class="bottom-line">
+  <ul>
+    <li><strong>Labs help.</strong> In development, baseline labs generally raised AUC, from 0.63–0.69 with clinical data alone to as high as 0.72–0.76. Holdout AUCs showed the same trend.</li>
+    <li><strong>The transformer and labs ridge performed similarly.</strong> Their development AUCs were 0.74–0.76 and 0.72–0.76, with overlapping intervals.</li>
+    <li><strong>Longitudinal labs may add a little, more at later landmarks.</strong> Lab histories raised development AUC by 0.02–0.04 after day 30.</li>
+    <li><strong>Risks were reasonably calibrated in development, and generally poorer in the holdout.</strong> In development, ridge was best; XGBoost and the transformers gave more extreme risks.</li>
+    <li><strong>Models agreed on the main markers.</strong> Higher LDH, β2-microglobulin and lambda light chains, and lower platelets and albumin, signaled higher risk, alongside age and ECOG.</li>
+  </ul>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="data">Data</h2>
+
+<p>In summary, we used the open MMRF CoMMpass extract: 995 newly diagnosed myeloma patients with dated labs, performance status and survival.</p>
+
+<p>20% of patients were split off as a final holdout.</p>
+
+<table>
+  <tr><th>Item</th><th>Value</th></tr>
+  <tr><td>Source</td><td>MMRF CoMMpass, NCI Genomic Data Commons (open access)</td></tr>
+  <tr><td>Development set</td><td>797 patients, 153 deaths, in 5 fixed folds</td></tr>
+  <tr><td>Holdout set</td><td>198 patients, 38 deaths</td></tr>
+  <tr><td>Labs</td><td>19 tests, about 108,000 results from 6,867 lab visits (development)</td></tr>
+  <tr><td>Lab visits per patient</td><td>median 9 (interquartile range 3–13), about every 3 months</td></tr>
+  <tr><td>Clinical data</td><td>age, sex, baseline ECOG performance status</td></tr>
+</table>
+
+<h3>Baseline characteristics</h3>
+
+<p>Age, sex and performance status were similar in the development set and the holdout.</p>
+
+<table>
+  <tr><th></th><th class="num">Development</th><th class="num">Holdout</th></tr>
+  <tr><td>Patients</td><td class="num">797</td><td class="num">198</td></tr>
+  <tr><td>Age at first treatment, median (IQR)</td><td class="num">63 (56–70)</td><td class="num">63 (57–69)</td></tr>
+  <tr><td>Male</td><td class="num">481 (60.4%)</td><td class="num">121 (61.1%)</td></tr>
+  <tr><td>Female</td><td class="num">316 (39.6%)</td><td class="num">77 (38.9%)</td></tr>
+  <tr><td>ECOG 0</td><td class="num">209 (26.2%)</td><td class="num">47 (23.7%)</td></tr>
+  <tr><td>ECOG 1</td><td class="num">283 (35.5%)</td><td class="num">68 (34.3%)</td></tr>
+  <tr><td>ECOG 2</td><td class="num">68 (8.5%)</td><td class="num">15 (7.6%)</td></tr>
+  <tr><td>ECOG 3–4</td><td class="num">33 (4.1%)</td><td class="num">8 (4.0%)</td></tr>
+  <tr><td>ECOG missing</td><td class="num">204 (25.6%)</td><td class="num">60 (30.3%)</td></tr>
+</table>
+<p class="caption">ECOG is the latest score from day −90 to +30, as used by the models.</p>
+
+<figure>
+  <img src="docs/reports/results-coverage.png" alt="Share of patients with each lab by landmark">
+  <figcaption>Share of patients with at least one result for each lab. Most labs were measured in nearly all patients; CRP in under half. Coverage rises at later landmarks, which include more visits.</figcaption>
+</figure>
+
+<p class="note">Labs: hemoglobin, platelets, leukocytes, neutrophils, creatinine, BUN, calcium, albumin, total protein, glucose, LDH, CRP, β2-microglobulin, M protein, kappa and lambda free light chains, IgG, IgA and IgM.</p>
+
+<h3>Outcome and patients at each landmark</h3>
+
+<p>The outcome is death from any cause within two years (730 days) after the landmark, among patients alive and still followed at that landmark.</p>
+
+<p>Landmarks are days 30, 180, 360 and 540 after first treatment.</p>
+
+<p>Fewer patients remain at each later landmark, and more are lost to follow-up before two years. Patients who died before the day 30 baseline (6 in development, 2 in the holdout) enter no landmark.</p>
+
+<table>
+  <tr><th rowspan="2">Development</th><th class="num" rowspan="2">Eligible</th><th class="group" colspan="3">Within the next 2 years</th></tr>
+  <tr><th class="num">Deaths</th><th class="num">Known survivors</th><th class="num">Lost to follow-up</th></tr>
+  <tr><td>Day 30</td><td class="num">781</td><td class="num">109</td><td class="num">408</td><td class="num">264</td></tr>
+  <tr><td>Day 180</td><td class="num">694</td><td class="num">91</td><td class="num">318</td><td class="num">285</td></tr>
+  <tr><td>Day 360</td><td class="num">610</td><td class="num">80</td><td class="num">194</td><td class="num">336</td></tr>
+  <tr><td>Day 540</td><td class="num">537</td><td class="num">60</td><td class="num">107</td><td class="num">370</td></tr>
+</table>
+<p class="caption">Holdout: 193, 177, 156 and 135 eligible, with 28, 28, 19 and 15 deaths within the next 2 years.</p>
+
+<figure>
+  <img src="docs/reports/results-cohort.png" alt="Kaplan–Meier mortality after each landmark">
+  <figcaption>Estimated mortality after each landmark, accounting for patients lost to follow-up. Two-year mortality is about 16–17% at every landmark in development.</figcaption>
+</figure>
+
+<!-- ============================================================ -->
+<h2 id="methods">Methods</h2>
+
+<p>Briefly, our baseline models, ridge and XGBoost, used baseline clinical variables and labs to predict death within two years at each landmark. The transformer used the same baseline data, and also longitudinal labs.</p>
+
+<p>We measured AUC, scaled Brier score, calibration slope and feature importance, from cross-validation and holdout.</p>
+
+<h3>Prediction task</h3>
+<table class="whatwhy">
+  <tr><th>What</th><th>Why</th></tr>
+  <tr><td>Predict death within 730 days (2 years)</td><td>A clinically meaningful horizon with enough follow-up in CoMMpass</td></tr>
+  <tr><td>Predict at days 30, 180, 360 and 540 after first treatment</td><td>Risk is reassessed as patients survive</td></tr>
+  <tr><td>First landmark at day 30</td><td>To capture more baseline values</td></tr>
+  <tr><td>Last landmark at day 540</td><td>Later landmarks have too few known survivors</td></tr>
+</table>
+
+<h3>Inputs</h3>
+<table class="whatwhy">
+  <tr><th>What</th><th>Why</th></tr>
+  <tr><td>All 19 labs</td><td>Routine and myeloma-specific markers both carry signal; every lab model sees the same panel</td></tr>
+  <tr><td>Baseline labs from day −90 to +30</td><td>Most first panels are recorded in the first days of treatment; this gives 99.5% of patients a baseline</td></tr>
+  <tr><td>Age, sex, baseline ECOG and landmark in every model</td><td>Known predictors, kept identical across models</td></tr>
+  <tr><td>ECOG only at baseline</td><td>ECOG is a prognostic factor in many cancers</td></tr>
+</table>
+
+<h3>Lab cleaning</h3>
+<table class="whatwhy">
+  <tr><th>What</th><th>Why</th></tr>
+  <tr><td>Cap each lab at its development 0.5th and 99.5th percentiles</td><td>One rule fixed in advance limits unit errors and extremes, without hand-picked deletions</td></tr>
+  <tr><td>Median of same-day repeats, then log-transform</td><td>One value per lab per day, on a scale that suits every model</td></tr>
+</table>
+
+<h3>Models</h3>
+<table>
+  <tr><th>Model</th><th>Inputs</th><th>Why included</th></tr>
+  <tr><td>Clinical ridge</td><td>Clinical data: age, sex, baseline ECOG and landmark</td><td>Reference: what is known without labs</td></tr>
+  <tr><td>Labs ridge</td><td>+ baseline labs, latest value</td><td>Simple, transparent linear baseline</td></tr>
+  <tr><td>Agglomerate ridge</td><td>+ baseline labs, latest value, averaged within 3–8 clusters of similar labs</td><td>Tests whether pooling correlated labs helps. <strong>Good method for building interpretable features automatically</strong></td></tr>
+  <tr><td>XGBoost</td><td>+ baseline labs, latest value</td><td>Captures non-linear effects and interactions</td></tr>
+  <tr><td>Transformer baseline</td><td>+ baseline labs, every visit</td><td>Sequence model on the same baseline window</td></tr>
+  <tr><td>Transformer</td><td>+ baseline labs and every later visit up to the landmark</td><td>Same recipe; adds the lab history, to show the value of following labs</td></tr>
+</table>
+<p class="caption">"+" means clinical data plus the listed labs.</p>
+
+<h3>Training</h3>
+<table class="whatwhy">
+  <tr><th>What</th><th>Why</th></tr>
+  <tr><td>Pretrain the transformer to fill in hidden lab values, on all training-patient visits</td><td>Uses more data, including visits without outcome labels (see below)</td></tr>
+  <tr><td>Tune each model's settings in 3 inner folds</td><td>Every model gets the same chance to avoid overfitting</td></tr>
+  <tr><td>Tune the transformer's training length (1–20 epochs; 2 or 5 in all but one fit, which chose 10)</td><td>A fixed, longer training length overfit in an earlier run</td></tr>
+  <tr><td>Choose settings by log loss</td><td>Rewards calibrated risks, not only correct ranking</td></tr>
+  <tr><td>Average 3 transformer runs with different seeds</td><td>Reduces run-to-run noise</td></tr>
+</table>
+
+<p>Why pretrain: only 140 development patients died within two years, which is little to train a transformer on. Pretraining also learns from visits without outcome labels.</p>
+<p>The model first fills in hidden lab values, learning how labs relate and change over time. It is then separately fine-tuned for prediction at a lower learning rate.</p>
+
+<h3>Evaluation</h3>
+<table class="whatwhy">
+  <tr><th>What</th><th>Why</th></tr>
+  <tr><td>Weight known outcomes for patients lost to follow-up (IPCW)</td><td>Censoring: patients lost before two years have unknown outcomes; weights let patients with known outcomes stand in for them</td></tr>
+  <tr><td>Primary results: 5-fold cross-validation on 797 patients</td><td>To estimate generalization performance and feature importance</td></tr>
+  <tr><td>Confirmation: holdout of 198 patients, scored by final models refit on full development data</td><td>Independent holdout check</td></tr>
+  <tr><td>Weighted AUC (uses the IPCW weights to account for censoring)</td><td>How well a model ranks patients who die above those who survive (0.5 is chance)</td></tr>
+  <tr><td>Scaled Brier score</td><td>Accuracy of predicted risks against always predicting the average rate (above 0 is better)</td></tr>
+  <tr><td>Calibration slope</td><td>Whether risks are too extreme (below 1) or too cautious (above 1)</td></tr>
+  <tr><td>95% intervals from 1,000 patient bootstrap samples</td><td>To estimate confidence</td></tr>
+  <tr><td>Compare models within a landmark, not across</td><td>Each landmark has a different group of survivors</td></tr>
+</table>
+
+<h3>Interpretation</h3>
+<p>We estimate feature importance from the 5-fold cross-validation models and the final refit.</p>
+<table class="whatwhy">
+  <tr><th>What</th><th>Why</th></tr>
+  <tr><td>Transformer: hide one lab at every visit and measure the AUC drop</td><td>Shows reliance in predictive terms, for a model without coefficients</td></tr>
+  <tr><td>Ridge models: coefficients on standardized inputs</td><td>Signed effects on a common scale</td></tr>
+  <tr><td>XGBoost: TreeSHAP contributions on eligible left-out development and holdout patients at each landmark</td><td>Size and direction of each input's effect in a non-linear model</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="results">Results</h2>
+
+<h3>Discrimination</h3>
+
+<p>In summary, labs generally improved over clinical data, and the transformer and labs ridge were the strongest models.</p>
+
+<figure>
+  <img src="docs/reports/results-auc.png" alt="AUC with 95% intervals by model and landmark">
+  <figcaption>AUC with 95% intervals for each model at each landmark. The dashed line is chance.</figcaption>
+</figure>
+
+<p>For AUC table, see the Appendix.</p>
+
+<h3>Value of following labs</h3>
+
+<p>Lab histories improved AUC slightly, and the gain grew with time since treatment.</p>
+
+<table>
+  <tr><th>Transformer minus transformer baseline</th><th class="num">Day 30</th><th class="num">Day 180</th><th class="num">Day 360</th><th class="num">Day 540</th></tr>
+  <tr><td>Development</td><td class="num">+0.01</td><td class="num">+0.02</td><td class="num">+0.03</td><td class="num">+0.04</td></tr>
+  <tr><td>Holdout</td><td class="num">+0.00</td><td class="num">+0.07</td><td class="num">+0.04</td><td class="num">+0.08</td></tr>
+</table>
+<p class="caption">At day 30 both models see the same visits, so a difference near 0 is expected. These are differences between two AUCs, without an interval for the difference.</p>
+
+<p>Results are suggestive. The holdout gains are larger than in development, but they rest on fewer than 20 deaths at days 360 and 540.</p>
+
+<h3>Calibration</h3>
+
+<p>In summary, the models gave reasonably calibrated risks in development, and calibration was generally poorer in the holdout.</p>
+
+<figure>
+  <img src="docs/reports/results-calibration-train.png" alt="Development calibration curves by landmark">
+  <figcaption>Observed against predicted risk, by fifth of predicted risk (development). Points on the diagonal are well calibrated.</figcaption>
+</figure>
+
+<figure>
+  <img src="docs/reports/results-calibration-holdout.png" alt="Holdout calibration curves by landmark">
+  <figcaption>Observed against predicted risk for the holdout, grouped into fifths by predicted risk. Points on the diagonal are well calibrated.</figcaption>
+</figure>
+
+<p>For calibration table, see the Appendix.</p>
+
+<h3>Which labs drive the predictions</h3>
+
+<p>In summary, the models relied on a few shared markers. Risk was higher with high LDH, β2-microglobulin and lambda light chains, and with low platelets and albumin. Each lab's effect was modest, and correlated labs share credit.</p>
+
+<p><strong>Clinical ridge.</strong> The clinical ridge relied mostly on age and ECOG.</p>
+
+<figure>
+  <img src="docs/reports/interpret-clinical.png" alt="Clinical ridge coefficients by fit">
+  <figcaption>Clinical ridge coefficients, per standardized unit. Right of zero raises predicted risk. Diamonds are the final fit; gray dots are the development folds.</figcaption>
+</figure>
+
+<p><strong>Labs ridge.</strong> Age, LDH, platelets and β2-microglobulin had the largest effects.</p>
+
+<figure>
+  <img src="docs/reports/interpret-labs.png" alt="Labs ridge coefficients by fit">
+  <figcaption>The 12 largest coefficients, per standardized unit. Right of zero raises predicted risk. Diamonds are the final fit; gray dots are the development folds. "Recorded" inputs mark whether a lab was measured.</figcaption>
+</figure>
+
+<p><strong>Agglomerate ridge.</strong> The agglomerate ridge agreed with the labs ridge, through clusters containing LDH, lambda light chains, platelets and albumin.</p>
+
+<figure>
+  <img src="docs/reports/interpret-agglomerate.png" alt="Agglomerate ridge coefficients by fit">
+  <figcaption>Agglomerate ridge coefficients, per standardized unit. Right of zero raises predicted risk. Diamonds are the final fit; gray dots are the development folds.</figcaption>
+</figure>
+
+<p><strong>XGBoost.</strong> LDH, β2-microglobulin and platelets contributed most, in the same directions as in ridge.</p>
+
+<p>XGBoost SHAP values depend on the patients being explained, so we compute them at each landmark, separately for development folds and holdout.</p>
+
+<figure>
+  <img src="docs/reports/interpret-xgboost.png" alt="XGBoost SHAP contributions by fit">
+  <figcaption>Left: average size of each input's contribution. Right: contribution at high minus low values; right of zero means higher values raise risk. Gray dots are fold models on their left-out patients; diamonds are the final model on the holdout. Day 30.</figcaption>
+</figure>
+
+<p>For XGBoost plots at days 180, 360 and 540, see the Appendix.</p>
+
+<p><strong>Transformer.</strong> The masking results, as per the <strong>figure below</strong>, show that lambda light chains and LDH mattered most in development, and LDH mattered more at later landmarks. Holdout results were generally less certain.</p>
+
+<figure>
+  <img src="docs/reports/interpret.png" alt="AUC lost when each lab is hidden, by landmark">
+  <figcaption>Development is on the left and holdout is on the right, with a shared color scale. Blue shows where hiding a lab lowered AUC, and orange shows where it raised AUC.</figcaption>
+</figure>
+
+<p>For lab masking table, see the Appendix.</p>
+
+<!-- ============================================================ -->
+<h2 id="llm">Predict directly with LLM</h2>
+
+<p>As an exploratory exercise, a large open language model, Muse Spark Open, was given the raw day-30 holdout tables and asked to predict each patient's 2-year risk of death ("zero-shot"). It ranked these patients about as well as the trained models.</p>
+
+<table class="whatwhy">
+  <tr><th>Setup</th><th>Details</th></tr>
+  <tr><td>Model</td><td><strong>Meta Muse Spark Open</strong> (<code>Muse-Spark-Open-816B-A42B</code>): open weights, 816B parameters, 42B active</td></tr>
+  <tr><td>Task</td><td>Zero-shot: the raw day-30 holdout tables for 193 patients in one prompt, returning each patient's 2-year risk</td></tr>
+  <tr><td>Training</td><td>None</td></tr>
+  <tr><td>Settings</td><td>High reasoning effort, temperature 1.0, one sample</td></tr>
+  <tr><td>Evaluation</td><td>Same weighted AUC as the main holdout, on the 131 patients with known outcomes</td></tr>
+</table>
+
+<figure>
+  <img src="docs/reports/muse-holdout-auc.png" alt="Day-30 holdout AUC for Muse and the trained models">
+  <figcaption>Muse reached an AUC of 0.70 (0.59–0.81), against 0.59–0.70 for the trained models.</figcaption>
+</figure>
+
+<p>Muse self-reported feature importance:</p>
+
+<table>
+  <tr><th>Feature</th><th class="num">Points</th><th>Direction</th><th>Comparison</th></tr>
+  <tr><td>labs.value</td><td class="num">30</td><td>mixed</td><td>higher b2m/creatinine/calcium/LDH vs lower albumin/hemoglobin/platelets</td></tr>
+  <tr><td>visits.ecog</td><td class="num">28</td><td>higher_risk</td><td>higher ECOG (worse performance status, 3 vs 0)</td></tr>
+  <tr><td>patients.age</td><td class="num">22</td><td>higher_risk</td><td>higher age (older vs younger)</td></tr>
+  <tr><td>labs.lab</td><td class="num">7</td><td>mixed</td><td>depends on lab type</td></tr>
+  <tr><td>labs.day</td><td class="num">4</td><td>unclear</td><td></td></tr>
+  <tr><td>visits.day</td><td class="num">4</td><td>unclear</td><td></td></tr>
+  <tr><td>patients.sex</td><td class="num">3</td><td>higher_risk</td><td>male vs female</td></tr>
+  <tr><td>labs.units</td><td class="num">2</td><td>unclear</td><td></td></tr>
+</table>
+
+<p class="note">Inspired by: <a href="https://ortet.ai/blog/open-models-in-health/">ortet.ai/blog/open-models-in-health</a></p>
+
+<!-- ============================================================ -->
+<h2 id="limitations">Limitations</h2>
+
+<h3>Major</h3>
+<ul>
+  <li><strong>Little data for the transformer.</strong> It was pretrained on fewer than 800 patients and fine-tuned on 140 patients who died, far less than transformers usually need. Its results may not reflect what it could do with more data.</li>
+  <li><strong>Small holdout.</strong> Only 15–28 deaths per landmark, so it confirms rather than replaces the development results.</li>
+  <li><strong>Incomplete follow-up.</strong> At later landmarks most patients are lost before two years. The weights assume this is unrelated to risk.</li>
+  <li><strong>No external cohort.</strong> Performance and calibration need checking in independent data before any clinical use.</li>
+  <li><strong>No formal model comparisons.</strong> We report each model with its own intervals, not tested differences between models.</li>
+  <li><strong>One transformer recipe.</strong> Only its training length was tuned, so other architectures may do better or worse.</li>
+</ul>
+
+<h3>Minor</h3>
+<ul>
+  <li><strong>Early treatment labs.</strong> Baseline labs run to day 30, so they can reflect early response to treatment.</li>
+  <li><strong>Survivor groups differ.</strong> Each landmark includes only patients still alive and followed, so landmarks are not directly comparable.</li>
+  <li><strong>Ordering patterns.</strong> Whether a lab was measured can reflect study schedules and practice, not only the patient's health.</li>
+  <li><strong>Pretraining not tested.</strong> Both transformers are pretrained, so the results do not show how much pretraining helps.</li>
+  <li><strong>Associations, not causes.</strong> Interpretation shows what the models use; correlated labs can stand in for each other.</li>
+  <li><strong>Imperfect cleaning.</strong> Capping limits extreme values but does not correct unit errors within range.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="next">What I'd do next</h2>
+
+<ul>
+  <li><strong>Give classical models the latest labs.</strong> They do not see later labs now, so the gain from following labs may come from newer values rather than from modeling their history. Adding latest values and change from baseline at each landmark would tell these apart.</li>
+  <li><strong>Add a staging reference.</strong> ISS stage is in the data, so a model with ISS would show what labs add beyond standard myeloma risk assessment.</li>
+  <li><strong>Test pretraining.</strong> Train the same transformer without pretraining, to see whether filling in hidden labs helps at this scale.
+    <ul>
+      <li>Also start from an existing pretrained model, update its weights on our data, then post-train it for prediction.</li>
+    </ul>
+  </li>
+  <li><strong>Compare models directly.</strong> Paired bootstrap intervals for AUC differences, starting with transformer against transformer baseline and labs ridge.</li>
+  <li><strong>Run sensitivity analyses.</strong> Check whether results hold with a pre-treatment baseline window, censoring weights that depend on patient features, and different lab capping cutoffs.</li>
+  <li><strong>Scale the data.</strong> Pretrain on far more patients and lab visits, such as other cancers or general EHR labs, where a transformer has a better chance to beat simple models.</li>
+  <li><strong>Hide correlated labs together in ablation and similar experiments.</strong> One lab can stand in for another, so masking groups would better show how much signal they carry. Agglomeration results can help choose the groups.</li>
+  <li><strong>Validate externally.</strong> Check discrimination and calibration in an independent myeloma cohort.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="appendix">Appendix</h2>
+
+<h3>AUC by model and landmark</h3>
+
+<table>
+  <tr><th>AUC</th><th class="num">Day 30</th><th class="num">Day 180</th><th class="num">Day 360</th><th class="num">Day 540</th></tr>
+  <tr><th colspan="5">Development</th></tr>
+  <tr><td>Clinical ridge</td><td class="num">0.67</td><td class="num">0.67</td><td class="num">0.69</td><td class="num">0.63</td></tr>
+  <tr><td>Labs ridge</td><td class="num best">0.76</td><td class="num">0.75</td><td class="num">0.74</td><td class="num">0.72</td></tr>
+  <tr><td>Agglomerate ridge</td><td class="num">0.73</td><td class="num">0.70</td><td class="num">0.70</td><td class="num">0.71</td></tr>
+  <tr><td>XGBoost</td><td class="num">0.72</td><td class="num">0.68</td><td class="num">0.68</td><td class="num">0.65</td></tr>
+  <tr><td>Transformer baseline</td><td class="num">0.75</td><td class="num">0.73</td><td class="num">0.73</td><td class="num">0.70</td></tr>
+  <tr><td>Transformer</td><td class="num">0.75</td><td class="num best">0.75</td><td class="num best">0.76</td><td class="num best">0.74</td></tr>
+  <tr><th colspan="5">Holdout</th></tr>
+  <tr><td>Clinical ridge</td><td class="num">0.59</td><td class="num">0.59</td><td class="num">0.58*</td><td class="num">0.65*</td></tr>
+  <tr><td>Labs ridge</td><td class="num">0.69</td><td class="num">0.64</td><td class="num">0.65*</td><td class="num">0.69*</td></tr>
+  <tr><td>Agglomerate ridge</td><td class="num">0.66</td><td class="num">0.64</td><td class="num">0.64*</td><td class="num">0.71*</td></tr>
+  <tr><td>XGBoost</td><td class="num best">0.70</td><td class="num">0.66</td><td class="num">0.68*</td><td class="num">0.64*</td></tr>
+  <tr><td>Transformer baseline</td><td class="num">0.69</td><td class="num">0.65</td><td class="num">0.65*</td><td class="num">0.70*</td></tr>
+  <tr><td>Transformer</td><td class="num">0.69</td><td class="num best">0.72</td><td class="num best">0.69*</td><td class="num best">0.78*</td></tr>
+</table>
+<p class="caption">Bold marks the highest value in each column. 95% intervals are about ±0.05–0.10 in development and ±0.11–0.19 in the holdout. * Fewer than 20 deaths.</p>
+
+<h3>Calibration by model</h3>
+
+<table>
+  <tr><th>Range over the 4 landmarks</th><th class="num">Scaled Brier, development</th><th class="num">Slope, development</th><th class="num">Slope, holdout</th></tr>
+  <tr><td>Clinical ridge</td><td class="num">0.04–0.06</td><td class="num">0.92–1.25</td><td class="num low">0.45–0.75</td></tr>
+  <tr><td>Labs ridge</td><td class="num">0.09–0.12</td><td class="num">0.89–0.99</td><td class="num">0.59–0.81</td></tr>
+  <tr><td>Agglomerate ridge</td><td class="num">0.06–0.12</td><td class="num">0.87–1.19</td><td class="num">0.69–1.24</td></tr>
+  <tr><td>XGBoost</td><td class="num">0.04–0.08</td><td class="num low">0.66–0.83</td><td class="num">0.52–0.89</td></tr>
+  <tr><td>Transformer baseline</td><td class="num">0.04–0.10</td><td class="num">0.72–0.86</td><td class="num">0.57–0.88</td></tr>
+  <tr><td>Transformer</td><td class="num">0.06–0.14</td><td class="num">0.73–0.87</td><td class="num">0.76–1.70</td></tr>
+</table>
+<p class="caption">Scaled Brier above 0 beats always predicting the average rate. A slope of 1 is ideal; below 1 means risks are too extreme.</p>
+
+<h3>Transformer lab masking</h3>
+
+<table>
+  <tr><th>AUC lost when hidden, pooled over landmarks</th><th class="num">Development</th><th class="num">Holdout</th></tr>
+  <tr><td>Lambda free light chain</td><td class="num">0.027 [0.007, 0.048]</td><td class="num">0.015 [−0.030, 0.065]</td></tr>
+  <tr><td>LDH</td><td class="num">0.017 [0.002, 0.032]</td><td class="num">−0.011 [−0.032, 0.010]</td></tr>
+  <tr><td>Albumin</td><td class="num">0.011 [−0.001, 0.024]</td><td class="num">0.015 [−0.009, 0.042]</td></tr>
+  <tr><td>β2-microglobulin</td><td class="num">0.005 [−0.002, 0.013]</td><td class="num">0.006 [−0.013, 0.029]</td></tr>
+</table>
+<p class="caption">The three labs with the largest development estimates and β2-microglobulin, with 95% intervals.</p>
+
+<h3>XGBoost at later landmarks</h3>
+
+<figure>
+  <img src="docs/reports/interpret-xgboost-180.png" alt="XGBoost SHAP contributions at day 180">
+  <figcaption>XGBoost at day 180. Points and panels read as in the day-30 figure.</figcaption>
+</figure>
+
+<figure>
+  <img src="docs/reports/interpret-xgboost-360.png" alt="XGBoost SHAP contributions at day 360">
+  <figcaption>XGBoost at day 360. Points and panels read as in the day-30 figure.</figcaption>
+</figure>
+
+<figure>
+  <img src="docs/reports/interpret-xgboost-540.png" alt="XGBoost SHAP contributions at day 540">
+  <figcaption>XGBoost at day 540. Points and panels read as in the day-30 figure.</figcaption>
+</figure>
+
+<footer>
+  Results from run <code>cb1dedb</code>, 2 December 2026. Code, analysis plan and full tables are in the project repository.
+</footer>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "labs"
+version = "0.1.0"
+description = "Predicting outcomes with labs data"
+requires-python = ">=3.11"
+dependencies = [
+    "polars>=1.30,<2",
+    "tabulate>=0.9,<1",
+    "scikit-learn>=1.8",
+    "matplotlib",
+    "scipy",
+    "numpy",
+    "joblib",
+]
+
+[project.optional-dependencies]
+remote = ["modal"]
+muse = ["openai>=2,<3", "python-dotenv>=1,<2"]
+transformer = ["torch"]
+tabular = ["xgboost"]
+
+[tool.setuptools.packages.find]
+include = ["labs*"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
