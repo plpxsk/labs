@@ -16,12 +16,11 @@ dependencies = [
     "numpy",
     "joblib",
     "modal",
+    "xgboost",
 ]
 
 [project.optional-dependencies]
 muse = ["openai>=2,<3", "python-dotenv>=1,<2"]
-transformer = ["torch"]
-tabular = ["xgboost"]
 
 [tool.setuptools.packages.find]
 include = ["labs*"]
