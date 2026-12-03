@@ -15,7 +15,8 @@ The order is `make data`, `make test`, `make run`, then `make report`. `make run
 - To work on the report, rebuild it from an existing run with `make report` or `make report RUN=<run>`. Don't start a new run for that.
 - Everything in `docs/reports/` is generated. Never edit it by hand. Change the script, such as `labs/model/results.py`, then rerun its `make` target.
 - New script outputs (reports, figures, tables) go in `docs/reports/`, named after the script: `results.py` writes `results.md` and `results-*.png`.
-- `docs/limitations.md`, `docs/plans/` and `README.md` are written by hand.
+- `index.html` (the final report, served on GitHub Pages) is written by hand.
+- `index.html` loads its figures from `docs/reports/`, so keep those paths and file names stable.
 - Fetched runs in `data/runs/` are local copies and not tracked by git. The full runs stay on the Modal volume `labs-landmarks`.
 
 # Shared checkout
