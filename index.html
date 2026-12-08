@@ -403,7 +403,14 @@
 
 <p>TabPFN-4 is a foundation model for tables, pretrained on synthetic data. Unlike Muse, it works on a fit-predict basis. TabPFN sees the <em>train</em> patients' outcomes, but its weights are not updated: it reads those patients as context and predicts each <em>holdout</em> patient in one pass.</p>
 
-<p>It ranked the holdout patients slightly better than any other model, though the intervals overlap.</p>
+<table>
+  <tr><th></th><th>Learns from train outcomes?</th><th>Changes its weights?</th></tr>
+  <tr><td>Trained models (ridge, XGBoost, transformer)</td><td>Yes</td><td>Yes, fitted and tuned</td></tr>
+  <tr><td>TabPFN-4</td><td>Yes, as context at predict time</td><td>No</td></tr>
+  <tr><td>Muse</td><td>No</td><td>No</td></tr>
+</table>
+
+<p>TabPFN ranked the holdout patients slightly better than any other model, though the intervals overlap.</p>
 
 <table class="whatwhy">
   <tr><th>Setup</th><th>Details</th></tr>
