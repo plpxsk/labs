@@ -266,16 +266,18 @@ def report(run, directory):
 
 def risk(frame, known):
     """Compare TabPFN-4's risks with the trained models' predicted probabilities."""
-    tabpfn = frame[NAME]
+    censoring_weights = known["weight"].to_numpy()
+    mean_risk = np.average(known[NAME].to_numpy(), weights=censoring_weights)
+    death_rate = np.average(known["label"].to_numpy(), weights=censoring_weights)
     rank = holdout.agreement(frame, NAME)
     low, high = min(rank, key=lambda m: rank[m]), max(rank, key=lambda m: rank[m])
     lines = [
         f"# {NAME} predicted risk", "",
         f"Briefly, {NAME} and the trained models each give a probability of death within {config.HORIZON_DAYS} days "
-        f"after day {DAY}. This compares those probabilities for {frame.height} holdout patients. "
-        f"Of the {known.height} with known outcomes, {known['label'].mean():.0%} died.", "",
+        f"after day {DAY}. The table summarizes predictions for all {frame.height} holdout patients.", "",
         *holdout.risk_table(frame, NAME, rank), "",
-        f"- {NAME}'s mean risk is {tabpfn.mean():.2f}, against an observed death rate of {known['label'].mean():.0%}.",
+        f"- Among the {known.height} patients with known outcomes, {NAME}'s IPCW-weighted mean predicted risk "
+        f"was {mean_risk:.1%} and the IPCW-weighted observed death rate was {death_rate:.1%}.",
         f"- Its rank agreement with the trained models ranged from {rank[low]:.2f} ({low}) to {rank[high]:.2f} ({high}).",
         "",
         f"Like the trained models, {NAME} learns from the train patients' outcomes and censoring weights. "
