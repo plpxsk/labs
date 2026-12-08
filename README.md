@@ -49,7 +49,7 @@ Full runs, including models, stay on the Modal volume `labs-landmarks`. Clean up
 
 ## Muse
 
-Muse is an outside model that we compare against on the day-30 holdout. Install its dependencies with `pip install -e '.[muse]'` and fill in `.env.muse` ([example](.env.muse.example)).
+Muse is an outside model that we compare against on the day-30 holdout. Install its dependencies with `pip install -e '.[muse]'` and fill in `.env` ([example](.env.example)).
 
 Run `make muse-data` once to build the snapshot from the local holdout tables. Then `make muse` checks the snapshot and sends it to Muse.
 

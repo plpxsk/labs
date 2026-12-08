@@ -14,7 +14,7 @@ from labs import config
 
 URL = "https://moments--ep-muse-spark-open-816b-a42b-server.us-west.modal.direct/v1"
 MODEL = "meta-models/Muse-Spark-Open-816B-A42B"
-ENV_FILE = config.ROOT / ".env.muse"
+ENV_FILE = config.ROOT / ".env"
 DAY = 30
 PREDICTORS = {
     "patients": ("age", "sex"),
