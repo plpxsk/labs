@@ -11,11 +11,12 @@ from secrets import token_hex
 import polars as pl
 
 from labs import config
+from scripts import holdout
+from scripts.holdout import DAY
 
 URL = "https://moments--ep-muse-spark-open-816b-a42b-server.us-west.modal.direct/v1"
 MODEL = "meta-models/Muse-Spark-Open-816B-A42B"
-ENV_FILE = config.ROOT / ".env.muse"
-DAY = 30
+ENV_FILE = config.ROOT / ".env"
 PREDICTORS = {
     "patients": ("age", "sex"),
     "labs": ("day", "lab", "value", "units"),
@@ -143,6 +144,27 @@ def ask(prompt, patients):
             "reasoning": reasoning, "answer": answer}
 
 
+def saved_result():
+    """The Muse run named by MUSE_RUN, or else the newest saved one."""
+    run_id = os.getenv("MUSE_RUN")
+    if run_id:
+        return RUNS / run_id / "result.json"
+    return max(RUNS.glob("*/result.json"), key=lambda path: path.stat().st_mtime)
+
+
+def saved_scores(frame):
+    """Muse's risks by patient from its saved run, for the holdout patients in frame, and the Muse run id."""
+    _, keys = load(False)
+    path = saved_result()
+    scores, _ = read(json.loads(path.read_text()), keys)
+    muse = row_keys(frame)
+    if set(muse["row_id"]) != set(keys):
+        raise ValueError("The Muse input was prepared from a different holdout than this run")
+    muse = muse.filter(pl.col("row_id").is_in(list(scores)))
+    return muse.select("patient_id", Muse=pl.col("row_id").replace_strict(scores, return_dtype=pl.Float64)), \
+        path.parent.name
+
+
 def read(result, keys):
     """Take Muse's risks and feature importance as given."""
     # Run d2f7f5 saved the parsed answer as output.
@@ -160,56 +182,24 @@ def read(result, keys):
 
 
 def report(run, keys, scores, importance, muse_run):
-    import matplotlib.pyplot as plt
-    from sklearn.metrics import roc_auc_score
-
-    from labs.model.evaluate import auc_draws, bootstrap, ensemble, interval
-    from labs.model import figures
-    from labs.model.pipeline import PLOT_ORDER
-    from labs.model.results import model_label
-
-    # The saved predictions carry each patient's label, fold and censoring weight.
-    frame = ensemble(run / "models/0").filter(pl.col("landmark") == DAY)
+    frame = holdout.trained(run)
     muse = row_keys(frame)
     if set(muse["row_id"]) != set(keys):
         raise ValueError("The Muse input was prepared from a different holdout than this run")
     muse = muse.filter(pl.col("row_id").is_in(list(scores)))
     frame = frame.join(muse.select("patient_id", Muse=pl.col("row_id").replace_strict(scores, return_dtype=pl.Float64)),
                        on="patient_id")
-    known = frame.filter(pl.col("weight") > 0).drop_nulls("label")
-    index, counts = bootstrap(frame)
-    y, w = known["label"].to_numpy(), known["weight"].to_numpy()
-    draws = counts[:, [index[patient] for patient in known["patient_id"]]] * w
-    metrics = []
-    for model in ("Muse", *PLOT_ORDER):
-        p = known[model].to_numpy()
-        metrics.append((model, roc_auc_score(y, p, sample_weight=w), *interval(auc_draws(y, p, draws))))
-
+    known = holdout.known_rows(frame)
+    metrics = holdout.auc(frame, ("Muse",))
     config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    # Match the style of results-auc.png, with only Muse coloured.
-    with figures.figure_style():
-        fig, ax = plt.subplots(figsize=(9, 3.8))
-        fig.suptitle("Weighted AUC at day 30, holdout", x=.08, ha="left",
-                     fontsize=figures.FIGURE_TITLE_SIZE, fontweight=figures.FIGURE_TITLE_WEIGHT)
-        fig.text(.98, .96, "Points and 95% patient-bootstrap intervals", ha="right", va="top")
-        for i, ((model, auc, low, high), color) in enumerate(zip(metrics, (MUSE_COLOR, *[figures.FIGURE_REFERENCE] * len(PLOT_ORDER)))):
-            ax.vlines(i, low, high, color=color, linewidth=.95, alpha=.83)
-            ax.plot(i, auc, "o", color=color, markersize=4.5)
-        ax.axhline(.5, color=figures.FIGURE_REFERENCE, ls="--", linewidth=.9)
-        ax.set(xticks=range(len(metrics)), xticklabels=[model_label(row[0]).replace(" ", "\n") for row in metrics],
-               ylabel="Weighted AUC")
-        ax.grid(axis="y")
-        fig.tight_layout(rect=(0, 0, 1, .97))
-        fig.savefig(config.REPORTS_DIR / "muse-holdout-auc.png")
-        plt.close(fig)
+    holdout.plot_auc(metrics, (MUSE_COLOR,), config.REPORTS_DIR / "muse-holdout-auc.png")
 
     lines = [
         "# Muse day-30 holdout", "",
         f"Muse run `{muse_run}` compared with model run `{run.name}` on the {frame.height} of "
         f"{len(keys)} patients Muse scored. Weighted AUC used the {known.height} with known outcomes.", "",
         "![Weighted AUC by model](muse-holdout-auc.png)", "",
-        "| Model | Weighted AUC | 95% interval |", "| --- | ---: | ---: |",
-        *[f"| {model} | {auc:.3f} | {low:.3f}–{high:.3f} |" for model, auc, low, high in metrics],
+        *holdout.auc_table(metrics),
         "", "## Muse feature importance", "",
         "Muse was asked to split 100 points across the input columns. Its rows are shown as given.", "",
         "| Feature | Points | Direction | Comparison |", "| --- | ---: | --- | --- |",
@@ -217,31 +207,23 @@ def report(run, keys, scores, importance, muse_run):
           for row in sorted(importance, key=points, reverse=True)],
         "",
     ]
-    (config.REPORTS_DIR / "muse-holdout.md").write_text("\n".join(lines))
-    risk(frame, known, PLOT_ORDER)
+    holdout.write("muse-holdout.md", lines)
+    risk(frame, known)
 
 
-def risk(frame, known, models):
+def risk(frame, known):
     """Compare Muse's raw risks with the trained models' predicted probabilities."""
     muse = frame["Muse"]
-    rank = {model: frame.select(pl.corr("Muse", model, method="spearman")).item() for model in models}
+    rank = holdout.agreement(frame, "Muse")
     low, high = min(rank, key=lambda m: rank[m]), max(rank, key=lambda m: rank[m])
     top = known.filter(pl.col("Muse") >= .95)
-
-    def row(model):
-        p = frame[model]
-        agreement = "—" if model == "Muse" else f"{rank[model]:.2f}"
-        return (f"| {model} | {p.mean():.2f} | {p.median():.2f} | {p.quantile(.25):.2f}–{p.quantile(.75):.2f} "
-                f"| {p.min():.2f}–{p.max():.2f} | {agreement} |")
 
     lines = [
         "# Muse predicted risk", "",
         f"Briefly, Muse and the trained models each give a probability of death within {config.HORIZON_DAYS} days "
         f"after day {DAY}. This compares those raw probabilities for {frame.height} holdout patients. "
         f"Of the {known.height} with known outcomes, {known['label'].mean():.0%} died.", "",
-        "| Model | Mean | Median | 25–75% | Min–max | Rank agreement with Muse (Spearman) |",
-        "| --- | ---: | ---: | ---: | ---: | ---: |",
-        *[row(model) for model in ("Muse", *models)],
+        *holdout.risk_table(frame, "Muse", rank),
         "", "## Muse risks", "",
         "In summary, these compare Muse's risks with the observed death rate and the trained models.", "",
         f"- Muse's mean risk is {muse.mean():.2f}, against an observed death rate of {known['label'].mean():.0%}.",
@@ -265,7 +247,7 @@ def risk(frame, known, models):
         '    scores.setdefault(row["row_id"], row["risk"])',
         "```", "",
     ]
-    (config.REPORTS_DIR / "muse-risk.md").write_text("\n".join(lines))
+    holdout.write("muse-risk.md", lines)
 
 
 def points(row):
@@ -289,9 +271,7 @@ def main():
         print(f"{len(keys)} patients, {len(prompt):,} characters, about {len(prompt) // 2:,} tokens")
         return
     if args.action == "report":
-        run_id = os.getenv("MUSE_RUN")
-        path = RUNS / run_id / "result.json" if run_id else max(
-            RUNS.glob("*/result.json"), key=lambda path: path.stat().st_mtime)
+        path = saved_result()
         result = json.loads(path.read_text())
     else:
         result = ask(prompt, len(keys))
