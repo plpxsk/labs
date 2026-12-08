@@ -34,6 +34,11 @@
     background: #fff7e6; border: 1px solid #f1d39b; border-radius: 8px;
     padding: 12px 16px; font-size: .95rem; margin-bottom: 24px;
   }
+  .new {
+    background: #eef4fc; border: 1px solid #c3d6f0; border-radius: 8px;
+    padding: 10px 16px; font-size: .95rem; margin: 16px 0 0;
+  }
+  .new a { color: var(--accent); }
   .bottom-line {
     background: var(--soft); border-left: 4px solid var(--accent); border-radius: 4px;
     padding: 16px 20px; margin: 12px 0 20px;
@@ -70,10 +75,12 @@
     <a href="#methods">Methods</a>
     <a href="#results">Results</a>
     <a href="#llm">Predict with LLM</a>
+    <a href="#tabpfn">TabPFN-4</a>
     <a href="#limitations">Limitations</a>
     <a href="#next">What I'd do next</a>
     <a href="#appendix">Appendix</a>
   </nav>
+  <p class="new"><strong>New!</strong> Added results from TabPFN-4, a tabular foundation model, on the day-30 holdout. <a href="#tabpfn">Jump to the TabPFN-4 results</a></p>
 </header>
 
 <!-- ============================================================ -->
@@ -386,6 +393,48 @@
 </table>
 
 <p class="note">Inspired by: <a href="https://ortet.ai/blog/open-models-in-health/">ortet.ai/blog/open-models-in-health</a></p>
+
+<!-- ============================================================ -->
+<h2 id="tabpfn">Predict with a tabular foundation model</h2>
+
+<p>As a second exploratory exercise, TabPFN-4 was given the same day-30 comparison. TabPFN-4 is a foundation model for tables, pretrained on synthetic data. Unlike Muse, it sees the train patients' outcomes, but its weights are not updated: it reads those patients as context and predicts each holdout patient in one pass. It ranked the holdout patients slightly better than any other model, though the intervals overlap.</p>
+
+<table class="whatwhy">
+  <tr><th>Setup</th><th>Details</th></tr>
+  <tr><td>Model</td><td><strong>Prior Labs TabPFN-4</strong> (<code>v4_default</code>), on the hosted API with <code>tabpfn-client</code> 0.11.4</td></tr>
+  <tr><td>Task</td><td>In-context: the 517 day-30 train patients with known outcomes as context, returning each of the 193 holdout patients' 2-year risk</td></tr>
+  <tr><td>Inputs</td><td>The 26 XGBoost inputs at day 30: age, sex, ECOG and the 19 baseline labs, with missing labs left missing</td></tr>
+  <tr><td>Training</td><td>None, and no tuning. The same censoring weights as the trained models were passed as sample weights</td></tr>
+  <tr><td>Evaluation</td><td>Same weighted AUC as the main holdout, on the 131 patients with known outcomes</td></tr>
+</table>
+
+<figure>
+  <img src="docs/reports/tabpfn-holdout-auc.png" alt="Day-30 holdout AUC for TabPFN-4 and the trained models">
+  <figcaption>TabPFN-4 reached an AUC of 0.72 (0.61–0.83), against 0.59–0.70 for the trained models and 0.70 for Muse.</figcaption>
+</figure>
+
+<p>Its mean predicted risk was 0.21, matching the observed death rate of 21%. Its risks ranked patients much like the lab models (Spearman 0.77–0.84) and unlike the clinical-only model (0.15).</p>
+
+<p>TabPFN-4 feature importance from permutation SHAP, scaled to 100 points to compare with Muse:</p>
+
+<table>
+  <tr><th>Feature</th><th class="num">Points</th><th>Direction</th><th>Comparison (top vs bottom quartile)</th></tr>
+  <tr><td>β2-microglobulin</td><td class="num">13</td><td>higher_risk</td><td>≥ 6.2 vs ≤ 2.6 mcg/mL</td></tr>
+  <tr><td>LDH</td><td class="num">9</td><td>higher_risk</td><td>≥ 3.55 vs ≤ 2.28 µkat/L</td></tr>
+  <tr><td>Platelets</td><td class="num">9</td><td>lower_risk</td><td>≥ 260 vs ≤ 161 ×10<sup>9</sup>/L</td></tr>
+  <tr><td>Age</td><td class="num">7</td><td>higher_risk</td><td>≥ 68 vs ≤ 57 years</td></tr>
+  <tr><td>Albumin</td><td class="num">7</td><td>lower_risk</td><td>≥ 41 vs ≤ 32 g/L</td></tr>
+  <tr><td>Hemoglobin</td><td class="num">4</td><td>lower_risk</td><td>≥ 7.63 vs ≤ 5.89 mmol/L</td></tr>
+  <tr><td>Neutrophils</td><td class="num">4</td><td>higher_risk</td><td>≥ 4.66 vs ≤ 2.36 ×10<sup>9</sup>/L</td></tr>
+  <tr><td>Lambda light chain</td><td class="num">4</td><td>higher_risk</td><td>≥ 13.1 vs ≤ 0.5 mg/dL</td></tr>
+  <tr><td>Other 18 inputs</td><td class="num">42</td><td></td><td>Each 4 points or fewer</td></tr>
+</table>
+
+<p>By group, labs took 82 points, ECOG 8, age 7 and sex 2. Muse gave labs 43 points, ECOG 32, age 22 and sex 3. TabPFN-4 relied on the same markers as the trained models, while Muse leaned more on age and ECOG.</p>
+
+<p>Hiding any single lab lowered TabPFN-4's AUC by at most 0.02 (albumin), and every interval reached zero, so correlated labs likely stood in for each other. Full tables are in the <a href="docs/reports/tabpfn-holdout.md">TabPFN-4 report</a>.</p>
+
+<p class="note">TabPFN-4 is a hosted model from Prior Labs: <a href="https://docs.priorlabs.ai/">docs.priorlabs.ai</a></p>
 
 <!-- ============================================================ -->
 <h2 id="limitations">Limitations</h2>
