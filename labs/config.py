@@ -50,3 +50,7 @@ PRETRAIN_HIDDEN_VISITS = 0.05  # Share of whole visits hidden during pretraining
 EPOCHS = (1, 2, 5, 10, 20)  # Fine-tuning epochs.
 SEEDS = (0, 1, 2)  # Transformer runs averaged per model.
 GPU_LIMIT = 10  # Modal workspace GPU limit. Each transformer container uses one GPU.
+# TabPFN-4 day-30 holdout comparison (scripts/tabpfn_holdout.py), on the hosted API.
+TABPFN_MODEL = "v4_default"
+TABPFN_SHAP_BACKGROUND = 50  # Training rows used as the SHAP background.
+TABPFN_SHAP_PERMUTATIONS = 2

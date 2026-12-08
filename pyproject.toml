@@ -10,7 +10,7 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
     "polars==1.44.2",
     "tabulate==0.10.0",
-    "scikit-learn==1.9.1",
+    "scikit-learn==1.9.0",
     "matplotlib==3.11.2",
     "scipy==1.18.1",
     "numpy==2.5.5",
@@ -21,6 +21,8 @@ dependencies = [
 
 [project.optional-dependencies]
 muse = ["openai==2.54.0", "python-dotenv==1.2.4"]
+# tabpfn-client 0.11.4 caps scikit-learn at 1.9.0, which sets the pin above.
+tabpfn = ["tabpfn-client==0.11.4", "python-dotenv==1.2.4"]
 
 [tool.setuptools.packages.find]
 include = ["labs*"]
@@ -28,3 +30,4 @@ include = ["labs*"]
 [tool.pyright]
 venvPath = "."
 venv = ".venv"
+extraPaths = ["."]  # scripts/ is run with -m from the repository root, not installed.

@@ -20,6 +20,9 @@ help:
 	@echo "make muse-smoke    test Muse with three prepared day-30 patients"
 	@echo "make muse-holdout  submit the day-30 holdout to Muse"
 	@echo "make muse-report   report day-30 weighted AUC and risks using saved Muse scores (or RUN=id)"
+	@echo "make tabpfn        score the day-30 holdout with TabPFN-4, explain it, then report (or RUN=id)"
+	@echo "make tabpfn-smoke  test the TabPFN-4 API with a few patients"
+	@echo "make tabpfn-report rebuild the TabPFN-4 report from saved scores (or RUN=id, TABPFN_RUN=id)"
 	@echo "make smoke         fit and score one fold and seed on Modal with short training"
 	@echo "make run           fit and score on Modal, then fetch outputs to $(RUNS)/<run>/"
 	@echo "make fetch RUN=id  fetch an earlier run's outputs from the Modal volume"
@@ -81,3 +84,13 @@ muse-holdout:
 
 muse-report:
 	@$(PYTHON) -m scripts.muse_holdout report $(if $(strip $(RUN)),"$(RUNS)/$(RUN)")
+
+.PHONY: tabpfn tabpfn-smoke tabpfn-report
+tabpfn:
+	@$(PYTHON) -m scripts.tabpfn_holdout all "$(RUNS)/$(RUN)"
+
+tabpfn-smoke:
+	@$(PYTHON) -m scripts.tabpfn_holdout smoke "$(RUNS)/$(RUN)"
+
+tabpfn-report:
+	@$(PYTHON) -m scripts.tabpfn_holdout report "$(RUNS)/$(RUN)"
