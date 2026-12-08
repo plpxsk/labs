@@ -1,3 +1,4 @@
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -92,6 +93,27 @@ class TabPFNHoldoutTests(unittest.TestCase):
         np.testing.assert_allclose(predictions[NAME], target["age"])
         self.assertEqual(len(pl.read_parquet(directory / "masked.parquet")), len(LABS) * len(target))
         self.assertEqual(pl.read_parquet(directory / "shap.parquet").columns, ["patient_id", *FEATURES])
+
+    def test_report_rejects_scores_from_another_run_with_the_same_patients(self):
+        target = inputs(self.run_dir)[2]
+        self.runs.mkdir()
+        (self.runs / "run.json").write_text(json.dumps({"run": "other-run"}))
+        target.select("patient_id", **{NAME: pl.col("age")}).write_parquet(self.runs / "predictions.parquet")
+
+        with mock.patch.object(tabpfn_holdout.holdout, "trained", return_value=target):
+            with self.assertRaisesRegex(ValueError, "was scored from model run other-run"):
+                tabpfn_holdout.report(self.run_dir, self.runs)
+
+    def test_report_rejects_duplicate_predictions(self):
+        target = inputs(self.run_dir)[2]
+        self.runs.mkdir()
+        (self.runs / "run.json").write_text(json.dumps({"run": self.run_dir.name}))
+        predictions = target.select("patient_id", **{NAME: pl.col("age")})
+        pl.concat([predictions, predictions.head(1)]).write_parquet(self.runs / "predictions.parquet")
+
+        with mock.patch.object(tabpfn_holdout.holdout, "trained", return_value=target):
+            with self.assertRaisesRegex(pl.exceptions.ComputeError, "1:1"):
+                tabpfn_holdout.report(self.run_dir, self.runs)
 
     def test_masking_uses_tabpfn_masked_risks(self):
         """The trained-model frame has a column per lab, so the TabPFN-4 masked risks must replace it."""

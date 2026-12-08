@@ -199,11 +199,15 @@ def with_muse(frame):
 
 def report(run, directory):
     meta = json.loads((directory / "run.json").read_text())
+    source_run = meta["run"]
+    if source_run != run.name:
+        raise ValueError(f"{NAME} run {directory.name} was scored from model run {source_run}, "
+                         f"but the report selected model run {run.name}")
     predictions = pl.read_parquet(directory / "predictions.parquet")
     frame = holdout.trained(run)
     if set(frame["patient_id"]) != set(predictions["patient_id"]):
         raise ValueError(f"{NAME} run {directory.name} scored a different holdout than run {run.name}")
-    frame = frame.join(predictions, on="patient_id")
+    frame = frame.join(predictions, on="patient_id", validate="1:1")
     muse, muse_note = with_muse(frame)
     known = holdout.known_rows(frame)
     metrics = holdout.auc(muse, (NAME, "Muse")) if muse is not None else holdout.auc(frame, (NAME,))
