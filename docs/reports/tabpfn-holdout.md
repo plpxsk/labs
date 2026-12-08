@@ -2,13 +2,14 @@
 
 Briefly, TabPFN-4 (`v4_default`, tabpfn-client 0.11.4) was fitted on the 517 day-30 train patients with known outcomes, using the trained models' censoring weights. TabPFN-4 run `9dd98d` is compared with model run `cb1dedb934844207b2ac35c7d38b189a`.
 
-All 193 holdout patients were scored. Weighted AUC used the 131 with known outcomes.
+All 193 holdout patients were scored. Weighted AUC used the 131 with known outcomes. Muse is from Muse run `a4def3`.
 
 ![Weighted AUC by model](tabpfn-holdout-auc.png)
 
 | Model | Weighted AUC | 95% interval |
 | --- | ---: | ---: |
 | TabPFN-4 | 0.721 | 0.612–0.830 |
+| Muse | 0.704 | 0.593–0.813 |
 | clinical | 0.592 | 0.469–0.716 |
 | labs | 0.686 | 0.569–0.794 |
 | agglomerate | 0.662 | 0.549–0.776 |

@@ -144,6 +144,27 @@ def ask(prompt, patients):
             "reasoning": reasoning, "answer": answer}
 
 
+def saved_result():
+    """The Muse run named by MUSE_RUN, or else the newest saved one."""
+    run_id = os.getenv("MUSE_RUN")
+    if run_id:
+        return RUNS / run_id / "result.json"
+    return max(RUNS.glob("*/result.json"), key=lambda path: path.stat().st_mtime)
+
+
+def saved_scores(frame):
+    """Muse's risks by patient from its saved run, for the holdout patients in frame, and the Muse run id."""
+    _, keys = load(False)
+    path = saved_result()
+    scores, _ = read(json.loads(path.read_text()), keys)
+    muse = row_keys(frame)
+    if set(muse["row_id"]) != set(keys):
+        raise ValueError("The Muse input was prepared from a different holdout than this run")
+    muse = muse.filter(pl.col("row_id").is_in(list(scores)))
+    return muse.select("patient_id", Muse=pl.col("row_id").replace_strict(scores, return_dtype=pl.Float64)), \
+        path.parent.name
+
+
 def read(result, keys):
     """Take Muse's risks and feature importance as given."""
     # Run d2f7f5 saved the parsed answer as output.
@@ -169,9 +190,9 @@ def report(run, keys, scores, importance, muse_run):
     frame = frame.join(muse.select("patient_id", Muse=pl.col("row_id").replace_strict(scores, return_dtype=pl.Float64)),
                        on="patient_id")
     known = holdout.known_rows(frame)
-    metrics = holdout.auc(frame, "Muse")
+    metrics = holdout.auc(frame, ("Muse",))
     config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    holdout.plot_auc(metrics, MUSE_COLOR, config.REPORTS_DIR / "muse-holdout-auc.png")
+    holdout.plot_auc(metrics, (MUSE_COLOR,), config.REPORTS_DIR / "muse-holdout-auc.png")
 
     lines = [
         "# Muse day-30 holdout", "",
@@ -250,9 +271,7 @@ def main():
         print(f"{len(keys)} patients, {len(prompt):,} characters, about {len(prompt) // 2:,} tokens")
         return
     if args.action == "report":
-        run_id = os.getenv("MUSE_RUN")
-        path = RUNS / run_id / "result.json" if run_id else max(
-            RUNS.glob("*/result.json"), key=lambda path: path.stat().st_mtime)
+        path = saved_result()
         result = json.loads(path.read_text())
     else:
         result = ask(prompt, len(keys))

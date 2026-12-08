@@ -29,6 +29,9 @@ from labs.model.pipeline import columns
 from labs.model.weights import weights
 from scripts import holdout
 from scripts.holdout import DAY
+from scripts.muse_holdout import MUSE_COLOR
+from scripts.muse_holdout import RUNS as MUSE_RUNS
+from scripts.muse_holdout import saved_scores as muse_scores
 
 NAME = "TabPFN-4"
 COLOR = "#8e44ad"
@@ -184,6 +187,16 @@ def plot_bars(rows, xlabel, title, path, intervals=False):
         plt.close(fig)
 
 
+def with_muse(frame):
+    """Add Muse's saved day-30 risks, if a Muse run scored every patient, so the AUC plot can show it next to TabPFN-4."""
+    if not list(MUSE_RUNS.glob("*/result.json")):
+        return None, "No saved Muse run, so Muse is not shown."
+    scores, muse_run = muse_scores(frame)
+    if scores.height != frame.height:
+        return None, f"Muse run `{muse_run}` scored {scores.height} of {frame.height} patients, so Muse is not shown."
+    return frame.join(scores, on="patient_id", validate="1:1"), f"Muse is from Muse run `{muse_run}`."
+
+
 def report(run, directory):
     meta = json.loads((directory / "run.json").read_text())
     predictions = pl.read_parquet(directory / "predictions.parquet")
@@ -191,10 +204,12 @@ def report(run, directory):
     if set(frame["patient_id"]) != set(predictions["patient_id"]):
         raise ValueError(f"{NAME} run {directory.name} scored a different holdout than run {run.name}")
     frame = frame.join(predictions, on="patient_id")
+    muse, muse_note = with_muse(frame)
     known = holdout.known_rows(frame)
-    metrics = holdout.auc(frame, NAME)
+    metrics = holdout.auc(muse, (NAME, "Muse")) if muse is not None else holdout.auc(frame, (NAME,))
     config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    holdout.plot_auc(metrics, COLOR, config.REPORTS_DIR / "tabpfn-holdout-auc.png")
+    colors = (COLOR, MUSE_COLOR) if muse is not None else (COLOR,)
+    holdout.plot_auc(metrics, colors, config.REPORTS_DIR / "tabpfn-holdout-auc.png")
     target = inputs(run)[2]
 
     lines = [
@@ -202,7 +217,8 @@ def report(run, directory):
         f"Briefly, {NAME} (`{meta['model']}`, tabpfn-client {meta['client']}) was fitted on the {meta['train_rows']} "
         f"day-30 train patients with known outcomes, using the trained models' censoring weights. "
         f"{NAME} run `{directory.name}` is compared with model run `{run.name}`.", "",
-        f"All {frame.height} holdout patients were scored. Weighted AUC used the {known.height} with known outcomes.", "",
+        f"All {frame.height} holdout patients were scored. Weighted AUC used the {known.height} with known outcomes. "
+        f"{muse_note}", "",
         "![Weighted AUC by model](tabpfn-holdout-auc.png)", "",
         *holdout.auc_table(metrics), "",
         f"## {NAME} interpretation", "",
