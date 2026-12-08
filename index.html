@@ -362,7 +362,9 @@
 <!-- ============================================================ -->
 <h2 id="llm">Predict directly with LLM</h2>
 
-<p>As an exploratory exercise, a large open language model, Muse Spark Open, was given the raw day-30 holdout tables and asked to predict each patient's 2-year risk of death ("zero-shot"). It ranked these patients about as well as the trained models.</p>
+<p>As an exploratory exercise, a large open language model, Muse Spark Open, was given the raw day-30 holdout tables and asked to predict each patient's 2-year risk of death ("zero-shot").</p>
+
+<p>It ranked these patients about as well as the trained models.</p>
 
 <table class="whatwhy">
   <tr><th>Setup</th><th>Details</th></tr>
@@ -397,7 +399,11 @@
 <!-- ============================================================ -->
 <h2 id="tabpfn">Predict with a tabular foundation model</h2>
 
-<p>As a second exploratory exercise, TabPFN-4 was given the same day-30 comparison. TabPFN-4 is a foundation model for tables, pretrained on synthetic data. Unlike Muse, it sees the train patients' outcomes, but its weights are not updated: it reads those patients as context and predicts each holdout patient in one pass. It ranked the holdout patients slightly better than any other model, though the intervals overlap.</p>
+<p>Similarly, TabPFN-4 was given the same day-30 comparison.</p>
+
+<p>TabPFN-4 is a foundation model for tables, pretrained on synthetic data. Unlike Muse, it works on a fit-predict basis. TabPFN sees the <em>train</em> patients' outcomes, but its weights are not updated: it reads those patients as context and predicts each <em>holdout</em> patient in one pass.</p>
+
+<p>It ranked the holdout patients slightly better than any other model, though the intervals overlap.</p>
 
 <table class="whatwhy">
   <tr><th>Setup</th><th>Details</th></tr>
@@ -432,7 +438,7 @@
 
 <p>By group, labs took 82 points, ECOG 8, age 7 and sex 2. Muse gave labs 43 points, ECOG 32, age 22 and sex 3. TabPFN-4 relied on the same markers as the trained models, while Muse leaned more on age and ECOG.</p>
 
-<p>Hiding any single lab lowered TabPFN-4's AUC by at most 0.02 (albumin), and every interval reached zero, so correlated labs likely stood in for each other. Full tables are in the <a href="docs/reports/tabpfn-holdout.md">TabPFN-4 report</a>.</p>
+<p>Full tables are in the <a href="docs/reports/tabpfn-holdout.md">TabPFN-4 report</a>.</p>
 
 <p class="note">TabPFN-4 is a hosted model from Prior Labs: <a href="https://docs.priorlabs.ai/">docs.priorlabs.ai</a></p>
 
