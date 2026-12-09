@@ -1,4 +1,4 @@
-# Landmark prediction in multiple myeloma
+# Predict mortality with ML - and LLMs
 
 Report: https://plpxsk.github.io/labs/
 
