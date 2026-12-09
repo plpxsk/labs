@@ -2,7 +2,7 @@
 
 Report: https://plpxsk.github.io/labs/
 
-This project predicts death within two years from routine labs and basic clinical data, using the open MMRF CoMMpass cohort. It compares four classical models and two transformers at 30, 180, 360 and 540 days after first treatment.
+This project predicts death within two years from routine labs and basic clinical data, using the open MMRF CoMMpass cohort. It compares four classical models and two transformers at 30, 180, 360 and 540 days after first treatment, plus Muse Spark Open and a Tabular LLM (TabPFN).
 
 ## Results
 
